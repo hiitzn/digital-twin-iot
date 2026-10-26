@@ -1,55 +1,24 @@
 // --- НАСТРОЙКИ ---
 const API_URL = "http://localhost:3000";
 const WS_URL = "ws://localhost:3000";
-const MAX_DATA_POINTS = 20; // Сколько точек держать на графике одновременно
-// --- НАСТРОЙКА 3D (Three.js) ---
-const container = document.getElementById("3d-container");
-const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(
-  75,
-  container.clientWidth / container.clientHeight,
-  0.1,
-  1000,
-);
-const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
-renderer.setSize(container.clientWidth, container.clientHeight);
-container.appendChild(renderer.domElement);
+const MAX_DATA_POINTS = 20;
 
-// Создаем куб (деталь станка)
-const geometry = new THREE.BoxGeometry(1.5, 1.5, 1.5);
-const material = new THREE.MeshStandardMaterial({
-  color: 0x22c55e,
-  wireframe: false,
-}); // Зеленый по умолчанию
-const cube = new THREE.Mesh(geometry, material);
-scene.add(cube);
+// Пороги по умолчанию (потом обновятся с сервера)
+let TEMP_LIMIT = 85;
+let VIB_LIMIT = 0.08;
 
-// Освещение
-const light = new THREE.DirectionalLight(0xffffff, 1);
-light.position.set(5, 5, 5);
-scene.add(light);
-scene.add(new THREE.AmbientLight(0x404040));
+// Заполняем пороги в интерфейсе
+document.getElementById("temp-limit").textContent = TEMP_LIMIT;
+document.getElementById("vib-limit").textContent = VIB_LIMIT.toFixed(3);
 
-camera.position.z = 3;
+// ==========================================
+// 1. 3D-МОДЕЛЬ
+// ==========================================
+const model = createMachineModel(document.getElementById("three-container"));
 
-// Функция анимации (вращение)
-function animate3D() {
-  requestAnimationFrame(animate3D);
-  cube.rotation.x += 0.01;
-  cube.rotation.y += 0.01;
-  renderer.render(scene, camera);
-}
-animate3D();
-
-// Обновление цвета 3D-модели в зависимости от данных
-function update3DModel(isDanger) {
-  if (isDanger) {
-    cube.material.color.setHex(0xef4444); // Красный
-  } else {
-    cube.material.color.setHex(0x22c55e); // Зеленый
-  }
-}
-// --- ИНИЦИАЛИЗАЦИЯ ГРАФИКА (Chart.js) ---
+// ==========================================
+// 2. ИНИЦИАЛИЗАЦИЯ ГРАФИКА (Chart.js)
+// ==========================================
 const ctx = document.getElementById("telemetryChart").getContext("2d");
 const chart = new Chart(ctx, {
   type: "line",
@@ -79,11 +48,9 @@ const chart = new Chart(ctx, {
   options: {
     responsive: true,
     maintainAspectRatio: false,
-    animation: false, // Отключаем анимацию для мгновенного обновления
+    animation: false,
     interaction: { mode: "index", intersect: false },
-    plugins: {
-      legend: { labels: { color: "#94a3b8" } },
-    },
+    plugins: { legend: { labels: { color: "#94a3b8" } } },
     scales: {
       x: {
         ticks: { color: "#94a3b8", maxTicksLimit: 6 },
@@ -100,85 +67,15 @@ const chart = new Chart(ctx, {
         type: "linear",
         position: "right",
         ticks: { color: "#3b82f6" },
-        grid: { drawOnChartArea: false }, // Чтобы сетки не накладывались
+        grid: { drawOnChartArea: false },
         title: { display: true, text: "Вибрация", color: "#3b82f6" },
       },
     },
   },
 });
 
-// --- ЗАГРУЗКА ИСТОРИИ (Запрос к PHP/Node серверу) ---
-async function loadHistory() {
-  try {
-    const response = await fetch(`${API_URL}/api/history`);
-    const data = await response.json();
-
-    // Данные приходят от новых к старым, поэтому переворачиваем массив
-    const history = data.reverse();
-
-    history.forEach((item) => {
-      addDataToChart(
-        new Date(item.created_at).toLocaleTimeString("ru-RU"),
-        item.temperature,
-        item.vibration,
-      );
-    });
-  } catch (error) {
-    console.error("Ошибка загрузки истории:", error);
-  }
-}
-
-// --- ПОДКЛЮЧЕНИЕ К WEBSOCKET ---
-function connectWebSocket() {
-  const ws = new WebSocket(WS_URL);
-  const statusDot = document.querySelector(".dot");
-  const statusText = document.getElementById("connection-status");
-
-  ws.onopen = () => {
-    console.log("🟢 WebSocket подключен");
-    statusDot.classList.add("connected");
-    statusText.innerHTML =
-      '<span class="dot connected"></span> В сети (Real-time)';
-  };
-
-  ws.onmessage = (event) => {
-    const data = JSON.parse(event.data);
-
-    // Обновляем карточки с текущими значениями
-    document.getElementById("current-temp").textContent = data.temp.toFixed(2);
-    document.getElementById("current-vib").textContent = data.vib.toFixed(3);
-
-    // Находим карточки в DOM
-    const tempCard = document.querySelector(".temp-card");
-    const vibCard = document.querySelector(".vib-card");
-
-    // ПРОВЕРКА НА АВАРИЮ (классы + 3D)
-    if (data.temp > 85 || data.vib > 0.08) {
-      tempCard.classList.add("danger");
-      vibCard.classList.add("danger");
-      update3DModel(true); // Делаем куб красным
-    } else {
-      tempCard.classList.remove("danger");
-      vibCard.classList.remove("danger");
-      update3DModel(false); // Делаем куб зеленым
-    }
-
-    // Добавляем точку на график
-    const timeLabel = new Date().toLocaleTimeString("ru-RU");
-    addDataToChart(timeLabel, data.temp, data.vib);
-  };
-
-  ws.onclose = () => {
-    console.log("🔴 WebSocket отключен");
-    statusText.innerHTML = '<span class="dot"></span> Нет связи';
-    // Пытаемся переподключиться через 3 секунды
-    setTimeout(connectWebSocket, 3000);
-  };
-}
-
-// --- ВСПОМОГАТЕЛЬНАЯ ФУНКЦИЯ ДЛЯ ГРАФИКА ---
 function addDataToChart(label, temp, vib) {
-  if (chart.data.labels.length > MAX_DATA_POINTS) {
+  if (chart.data.labels.length >= MAX_DATA_POINTS) {
     chart.data.labels.shift();
     chart.data.datasets[0].data.shift();
     chart.data.datasets[1].data.shift();
@@ -186,9 +83,123 @@ function addDataToChart(label, temp, vib) {
   chart.data.labels.push(label);
   chart.data.datasets[0].data.push(temp);
   chart.data.datasets[1].data.push(vib);
-  chart.update(); // Перерисовываем график
+  chart.update();
 }
 
-// --- СТАРТ ПРИЛОЖЕНИЯ ---
-loadHistory(); // Сначала грузим историю
-connectWebSocket(); // Потом подключаем реальное время
+// ==========================================
+// 3. ЗАГРУЗКА НАЧАЛЬНЫХ ДАННЫХ (Станки и Пороги)
+// ==========================================
+async function loadInitialData() {
+  try {
+    // 1. Получаем пороги аварий с сервера
+    const configRes = await fetch(`${API_URL}/api/config`);
+    const config = await configRes.json();
+    TEMP_LIMIT = config.limits.temp;
+    VIB_LIMIT = config.limits.vib;
+    document.getElementById("temp-limit").textContent = TEMP_LIMIT;
+    document.getElementById("vib-limit").textContent = VIB_LIMIT.toFixed(3);
+
+    // 2. Получаем список станков
+    const machinesRes = await fetch(`${API_URL}/api/machines`);
+    const machines = await machinesRes.json();
+    const select = document.getElementById("machine-select");
+
+    machines.forEach((m) => {
+      const opt = document.createElement("option");
+      opt.value = m;
+      opt.textContent = m;
+      select.appendChild(opt);
+    });
+
+    if (machines.length > 0) {
+      document.getElementById("machine-id").textContent = machines[0];
+      select.value = machines[0];
+    }
+
+    // 3. Загружаем историю для первого станка
+    loadHistory();
+  } catch (error) {
+    console.error("Ошибка загрузки начальных данных:", error);
+  }
+}
+
+async function loadHistory() {
+  const selectedMachine = document.getElementById("machine-select").value;
+  if (!selectedMachine) return;
+
+  try {
+    // Очищаем график перед загрузкой новой истории
+    chart.data.labels = [];
+    chart.data.datasets[0].data = [];
+    chart.data.datasets[1].data = [];
+
+    const response = await fetch(
+      `${API_URL}/api/history?machine_id=${selectedMachine}`,
+    );
+    const data = await response.json();
+
+    data.reverse().forEach((item) => {
+      addDataToChart(
+        new Date(item.created_at).toLocaleTimeString("ru-RU"),
+        Number(item.temperature),
+        Number(item.vibration),
+      );
+    });
+  } catch (error) {
+    console.error("Ошибка загрузки истории:", error);
+  }
+}
+
+// Обработчик смены станка в выпадающем списке
+document.getElementById("machine-select").addEventListener("change", (e) => {
+  document.getElementById("machine-id").textContent = e.target.value;
+  loadHistory();
+});
+
+// ==========================================
+// 4. ПОДКЛЮЧЕНИЕ К WEBSOCKET
+// ==========================================
+function connectWebSocket() {
+  const ws = new WebSocket(WS_URL);
+  const statusText = document.getElementById("connection-status");
+  const tempCard = document.querySelector(".temp-card");
+  const vibCard = document.querySelector(".vib-card");
+
+  ws.onopen = () => {
+    statusText.innerHTML =
+      '<span class="dot connected"></span> В сети (Real-time)';
+  };
+
+  ws.onmessage = (event) => {
+    const data = JSON.parse(event.data);
+
+    // Игнорируем данные от других станков, если выбран конкретный
+    const selectedMachine = document.getElementById("machine-select").value;
+    if (selectedMachine && data.machineId !== selectedMachine) return;
+
+    document.getElementById("current-temp").textContent = data.temp.toFixed(2);
+    document.getElementById("current-vib").textContent = data.vib.toFixed(3);
+
+    const tempDanger = data.temp > TEMP_LIMIT;
+    const vibDanger = data.vib > VIB_LIMIT;
+    tempCard.classList.toggle("danger", tempDanger);
+    vibCard.classList.toggle("danger", vibDanger);
+
+    // Обновляем 3D
+    model.update(data.temp, data.vib, tempDanger || vibDanger);
+
+    // Добавляем на график
+    addDataToChart(new Date().toLocaleTimeString("ru-RU"), data.temp, data.vib);
+  };
+
+  ws.onclose = () => {
+    statusText.innerHTML = '<span class="dot"></span> Нет связи';
+    setTimeout(connectWebSocket, 3000); // переподключение
+  };
+}
+
+// ==========================================
+// 5. СТАРТ
+// ==========================================
+loadInitialData();
+connectWebSocket();

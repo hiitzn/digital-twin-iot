@@ -1,22 +1,17 @@
 const { Pool } = require("pg");
-require("dotenv").config();
+const config = require("./config");
 
-// Создаем пул подключений
-const pool = new Pool({
-  user: process.env.DB_USER,
-  host: process.env.DB_HOST,
-  database: process.env.DB_NAME,
-  password: process.env.DB_PASSWORD,
-  port: process.env.DB_PORT,
+const pool = new Pool(config.db);
+
+// Ошибки неактивных соединений не должны валить процесс
+pool.on("error", (err) => {
+  console.error("❌ Ошибка пула PostgreSQL:", err.message);
 });
 
 // Проверка подключения при старте
-pool.connect((err, client, release) => {
-  if (err) {
-    return console.error("❌ Ошибка подключения к БД:", err.stack);
-  }
-  console.log("✅ Успешное подключение к PostgreSQL");
-  release(); // Возвращаем соединение в пул
-});
+pool
+  .query("SELECT 1")
+  .then(() => console.log("✅ Успешное подключение к PostgreSQL"))
+  .catch((err) => console.error("❌ Ошибка подключения к БД:", err.message));
 
 module.exports = pool;

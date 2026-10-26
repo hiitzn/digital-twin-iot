@@ -3,59 +3,70 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Digital Twin | Мониторинг станка</title>
-    <!-- Подключаем шрифт -->
+    <title>Digital Twin | Мониторинг станков</title>
     <link
       href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap"
       rel="stylesheet"
     />
-    <!-- Подключаем Chart.js для графиков -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
     <header>
       <h1>Платформа Цифровых Двойников</h1>
-      <div class="status" id="connection-status">
-        <span class="dot"></span> Подключение...
+      <div class="header-right">
+        <select id="machine-select" aria-label="Выбор станка"></select>
+        <div class="status" id="connection-status">
+          <span class="dot"></span> Подключение...
+        </div>
       </div>
     </header>
 
     <main>
       <div class="metrics-container">
-        <!-- Карточка температуры -->
         <div class="card temp-card">
           <h2>Температура</h2>
           <div class="value-container">
             <span id="current-temp">--</span><span class="unit">°C</span>
           </div>
           <div class="machine-info">
-            Станок: <span id="machine-id">Line1-Machine1</span>
+            Станок: <span id="machine-id">--</span> · порог: &gt;
+            <span id="temp-limit">--</span> °C
           </div>
         </div>
 
-        <!-- Карточка вибрации -->
         <div class="card vib-card">
           <h2>Вибрация</h2>
           <div class="value-container">
             <span id="current-vib">--</span>
           </div>
-          <div class="machine-info">Норма: < 0.050</div>
+          <div class="machine-info">
+            Порог аварии: &gt; <span id="vib-limit">--</span>
+          </div>
         </div>
       </div>
-      <div class="chart-container" style="margin-bottom: 20px">
-        <h2>Виртуальная 3D-модель станка</h2>
-        <div id="3d-container" style="width: 100%; height: 300px"></div>
+
+      <div class="alerts-container">
+        <h2>Журнал аварий</h2>
+        <ul id="alerts-list">
+          <li class="empty">Аварий нет</li>
+        </ul>
       </div>
-      <!-- Блок с графиком -->
+
+      <div class="chart-container" style="margin-bottom: 20px">
+        <h2>Виртуальная 3D-модель станка (можно вращать мышью)</h2>
+        <div id="three-container" style="width: 100%; height: 300px"></div>
+      </div>
+
       <div class="chart-container">
         <h2>Телеметрия в реальном времени</h2>
         <canvas id="telemetryChart"></canvas>
       </div>
     </main>
-    <!-- Подключаем Three.js для 3D-модели -->
+
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-    <script src="app.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="model3d.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

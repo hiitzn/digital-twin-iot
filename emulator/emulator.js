@@ -1,28 +1,60 @@
 const mqtt = require("mqtt");
-// Подключаемся к локальному MQTT-брокеру
-const client = mqtt.connect("mqtt://localhost:1883");
+
+const MQTT_URL = process.env.MQTT_URL || "mqtt://localhost:1883";
+const INTERVAL_MS = 2000;
+const ANOMALY_CHANCE = 0.03; // вероятность начала перегрева за один тик
+
+// Несколько станков: у каждого свой топик и своё состояние
+const machines = [
+  { id: "Line1-Machine1", topic: "factory/line1/machine1/telemetry" },
+  { id: "Line1-Machine2", topic: "factory/line1/machine2/telemetry" },
+  { id: "Line2-Machine1", topic: "factory/line2/machine1/telemetry" },
+].map((m) => ({ ...m, temp: 55, vib: 0.03, anomalyTicks: 0 }));
+
+const rand = (min, max) => Math.random() * (max - min) + min;
+const clamp = (v, min, max) => Math.min(Math.max(v, min), max);
+
+// Случайное блуждание вместо равномерного random():
+// значения меняются плавно, возвращаются к норме, иногда случается аномалия.
+function step(m) {
+  if (m.anomalyTicks > 0) {
+    // Аномалия: температура и вибрация растут
+    m.anomalyTicks--;
+    m.temp += rand(2, 5);
+    m.vib += rand(0.003, 0.012);
+  } else {
+    if (Math.random() < ANOMALY_CHANCE)
+      m.anomalyTicks = Math.floor(rand(6, 12));
+    // Возврат к норме (55 °C, 0.03) + небольшой шум
+    m.temp += (55 - m.temp) * 0.1 + rand(-1.5, 1.5);
+    m.vib += (0.03 - m.vib) * 0.2 + rand(-0.004, 0.004);
+  }
+  m.temp = clamp(m.temp, 20, 110);
+  m.vib = clamp(m.vib, 0, 0.15);
+}
+
+const client = mqtt.connect(MQTT_URL);
 
 client.on("connect", () => {
-  console.log("✅ Эмулятор подключен к MQTT!");
+  console.log(
+    `✅ Эмулятор подключен к MQTT (${MQTT_URL}), станков: ${machines.length}`,
+  );
 
-  // Отправляем данные каждые 2 секунды
   setInterval(() => {
-    const temp = (Math.random() * 80 + 20).toFixed(2); // Температура от 20 до 100
-    const vib = (Math.random() * 0.1).toFixed(3); // Вибрация от 0 до 0.1
-
-    const payload = JSON.stringify({
-      machineId: "Line1-Machine1",
-      temp: parseFloat(temp),
-      vib: parseFloat(vib),
-      timestamp: Date.now(),
-    });
-
-    // Публикуем данные в нужный топик
-    client.publish("factory/line1/machine1/telemetry", payload);
-    console.log(`📤 Отправлено: Температура=${temp}°C, Вибрация=${vib}`);
-  }, 2000);
+    for (const m of machines) {
+      step(m);
+      const payload = {
+        machineId: m.id,
+        temp: Number(m.temp.toFixed(2)),
+        vib: Number(m.vib.toFixed(3)),
+        timestamp: Date.now(),
+      };
+      client.publish(m.topic, JSON.stringify(payload));
+      console.log(
+        `📤 ${m.id}: T=${payload.temp}°C, V=${payload.vib}${m.anomalyTicks ? " ⚠️ аномалия" : ""}`,
+      );
+    }
+  }, INTERVAL_MS);
 });
 
-client.on("error", (err) => {
-  console.error("❌ Ошибка:", err);
-});
+client.on("error", (err) => console.error("❌ Ошибка:", err.message));
