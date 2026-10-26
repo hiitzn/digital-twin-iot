@@ -127,6 +127,11 @@ const toLimit = (value, fallback = 50) =>
 app.get("/api/config", (req, res) => {
   res.json({ limits: config.limits });
 });
+// Эндпоинт специально для эксперимента MQTT vs HTTP
+app.post("/api/test-http", (req, res) => {
+  // Мы просто принимаем данные и сразу отвечаем "ОК", ничего не сохраняя в БД
+  res.status(200).json({ status: "ok" });
+});
 
 // Список станков, от которых есть данные
 app.get("/api/machines", async (req, res) => {
