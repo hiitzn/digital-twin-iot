@@ -2,7 +2,53 @@
 const API_URL = "http://localhost:3000";
 const WS_URL = "ws://localhost:3000";
 const MAX_DATA_POINTS = 20; // Сколько точек держать на графике одновременно
+// --- НАСТРОЙКА 3D (Three.js) ---
+const container = document.getElementById("3d-container");
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(
+  75,
+  container.clientWidth / container.clientHeight,
+  0.1,
+  1000,
+);
+const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+renderer.setSize(container.clientWidth, container.clientHeight);
+container.appendChild(renderer.domElement);
 
+// Создаем куб (деталь станка)
+const geometry = new THREE.BoxGeometry(1.5, 1.5, 1.5);
+const material = new THREE.MeshStandardMaterial({
+  color: 0x22c55e,
+  wireframe: false,
+}); // Зеленый по умолчанию
+const cube = new THREE.Mesh(geometry, material);
+scene.add(cube);
+
+// Освещение
+const light = new THREE.DirectionalLight(0xffffff, 1);
+light.position.set(5, 5, 5);
+scene.add(light);
+scene.add(new THREE.AmbientLight(0x404040));
+
+camera.position.z = 3;
+
+// Функция анимации (вращение)
+function animate3D() {
+  requestAnimationFrame(animate3D);
+  cube.rotation.x += 0.01;
+  cube.rotation.y += 0.01;
+  renderer.render(scene, camera);
+}
+animate3D();
+
+// Обновление цвета 3D-модели в зависимости от данных
+function update3DModel(isDanger) {
+  if (isDanger) {
+    cube.material.color.setHex(0xef4444); // Красный
+  } else {
+    cube.material.color.setHex(0x22c55e); // Зеленый
+  }
+}
 // --- ИНИЦИАЛИЗАЦИЯ ГРАФИКА (Chart.js) ---
 const ctx = document.getElementById("telemetryChart").getContext("2d");
 const chart = new Chart(ctx, {
@@ -101,6 +147,21 @@ function connectWebSocket() {
     // Обновляем карточки с текущими значениями
     document.getElementById("current-temp").textContent = data.temp.toFixed(2);
     document.getElementById("current-vib").textContent = data.vib.toFixed(3);
+
+    // Находим карточки в DOM
+    const tempCard = document.querySelector(".temp-card");
+    const vibCard = document.querySelector(".vib-card");
+
+    // ПРОВЕРКА НА АВАРИЮ (классы + 3D)
+    if (data.temp > 85 || data.vib > 0.08) {
+      tempCard.classList.add("danger");
+      vibCard.classList.add("danger");
+      update3DModel(true); // Делаем куб красным
+    } else {
+      tempCard.classList.remove("danger");
+      vibCard.classList.remove("danger");
+      update3DModel(false); // Делаем куб зеленым
+    }
 
     // Добавляем точку на график
     const timeLabel = new Date().toLocaleTimeString("ru-RU");
