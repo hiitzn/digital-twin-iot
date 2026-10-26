@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Digital Twin | Мониторинг станка</title>
+    <!-- Подключаем шрифт -->
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap"
+      rel="stylesheet"
+    />
+    <!-- Подключаем Chart.js для графиков -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>Платформа Цифровых Двойников</h1>
+      <div class="status" id="connection-status">
+        <span class="dot"></span> Подключение...
+      </div>
+    </header>
+
+    <main>
+      <div class="metrics-container">
+        <!-- Карточка температуры -->
+        <div class="card temp-card">
+          <h2>Температура</h2>
+          <div class="value-container">
+            <span id="current-temp">--</span><span class="unit">°C</span>
+          </div>
+          <div class="machine-info">
+            Станок: <span id="machine-id">Line1-Machine1</span>
+          </div>
+        </div>
+
+        <!-- Карточка вибрации -->
+        <div class="card vib-card">
+          <h2>Вибрация</h2>
+          <div class="value-container">
+            <span id="current-vib">--</span>
+          </div>
+          <div class="machine-info">Норма: < 0.050</div>
+        </div>
+      </div>
+
+      <!-- Блок с графиком -->
+      <div class="chart-container">
+        <h2>Телеметрия в реальном времени</h2>
+        <canvas id="telemetryChart"></canvas>
+      </div>
+    </main>
+
+    <script src="app.js"></script>
+  </body>
+</html>
