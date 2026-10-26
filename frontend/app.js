@@ -1,84 +1,111 @@
-// --- НАСТРОЙКИ ---
+// ==========================================
+// НАСТРОЙКИ
+// ==========================================
 const API_URL = "http://localhost:3000";
 const WS_URL = "ws://localhost:3000";
 const MAX_DATA_POINTS = 20;
+const HISTORY_LIMIT = MAX_DATA_POINTS;
 
-// Пороги по умолчанию (потом обновятся с сервера)
-let TEMP_LIMIT = 85;
-let VIB_LIMIT = 0.08;
+const ALERT_NAMES = { temperature: "Перегрев", vibration: "Вибрация" };
 
-// Заполняем пороги в интерфейсе
-document.getElementById("temp-limit").textContent = TEMP_LIMIT;
-document.getElementById("vib-limit").textContent = VIB_LIMIT.toFixed(3);
+// Пороги подтягиваются с бэкенда (/api/config); это значения на случай, если он недоступен
+let limits = { temp: 85, vib: 0.08 };
+let currentMachine = null;
+let lastAlertKey = "";
+let selectToken = 0; // номер последнего выбора станка (защита от гонки запросов)
+let loadingMachine = false; // true, пока грузится история выбранного станка
 
 // ==========================================
-// 1. 3D-МОДЕЛЬ
+// DOM
 // ==========================================
+const el = {
+  select: document.getElementById("machine-select"),
+  machineId: document.getElementById("machine-id"),
+  temp: document.getElementById("current-temp"),
+  vib: document.getElementById("current-vib"),
+  tempLimit: document.getElementById("temp-limit"),
+  vibLimit: document.getElementById("vib-limit"),
+  tempCard: document.querySelector(".temp-card"),
+  vibCard: document.querySelector(".vib-card"),
+  alerts: document.getElementById("alerts-list"),
+  status: document.getElementById("connection-status"),
+};
+
 const model = createMachineModel(document.getElementById("three-container"));
 
 // ==========================================
-// 2. ИНИЦИАЛИЗАЦИЯ ГРАФИКА (Chart.js)
+// API
 // ==========================================
-const ctx = document.getElementById("telemetryChart").getContext("2d");
-const chart = new Chart(ctx, {
-  type: "line",
-  data: {
-    labels: [],
-    datasets: [
-      {
-        label: "Температура (°C)",
-        data: [],
-        borderColor: "#ef4444",
-        backgroundColor: "rgba(239, 68, 68, 0.1)",
-        borderWidth: 2,
-        tension: 0.4,
-        fill: true,
-        yAxisID: "y-temp",
-      },
-      {
-        label: "Вибрация",
-        data: [],
-        borderColor: "#3b82f6",
-        borderWidth: 2,
-        tension: 0.4,
-        yAxisID: "y-vib",
-      },
-    ],
-  },
-  options: {
-    responsive: true,
-    maintainAspectRatio: false,
-    animation: false,
-    interaction: { mode: "index", intersect: false },
-    plugins: { legend: { labels: { color: "#94a3b8" } } },
-    scales: {
-      x: {
-        ticks: { color: "#94a3b8", maxTicksLimit: 6 },
-        grid: { color: "#334155" },
-      },
-      "y-temp": {
-        type: "linear",
-        position: "left",
-        ticks: { color: "#ef4444" },
-        grid: { color: "#334155" },
-        title: { display: true, text: "Температура", color: "#ef4444" },
-      },
-      "y-vib": {
-        type: "linear",
-        position: "right",
-        ticks: { color: "#3b82f6" },
-        grid: { drawOnChartArea: false },
-        title: { display: true, text: "Вибрация", color: "#3b82f6" },
+async function api(path) {
+  const response = await fetch(`${API_URL}${path}`);
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.json();
+}
+
+// ==========================================
+// ГРАФИК
+// ==========================================
+const chart = new Chart(
+  document.getElementById("telemetryChart").getContext("2d"),
+  {
+    type: "line",
+    data: {
+      labels: [],
+      datasets: [
+        {
+          label: "Температура (°C)",
+          data: [],
+          borderColor: "#ef4444",
+          backgroundColor: "rgba(239, 68, 68, 0.1)",
+          borderWidth: 2,
+          tension: 0.4,
+          fill: true,
+          yAxisID: "y-temp",
+        },
+        {
+          label: "Вибрация",
+          data: [],
+          borderColor: "#3b82f6",
+          borderWidth: 2,
+          tension: 0.4,
+          yAxisID: "y-vib",
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+      interaction: { mode: "index", intersect: false },
+      plugins: { legend: { labels: { color: "#94a3b8" } } },
+      scales: {
+        x: {
+          ticks: { color: "#94a3b8", maxTicksLimit: 6 },
+          grid: { color: "#334155" },
+        },
+        "y-temp": {
+          type: "linear",
+          position: "left",
+          ticks: { color: "#ef4444" },
+          grid: { color: "#334155" },
+          title: { display: true, text: "Температура", color: "#ef4444" },
+        },
+        "y-vib": {
+          type: "linear",
+          position: "right",
+          ticks: { color: "#3b82f6" },
+          grid: { drawOnChartArea: false },
+          title: { display: true, text: "Вибрация", color: "#3b82f6" },
+        },
       },
     },
   },
-});
+);
 
 function addDataToChart(label, temp, vib) {
   if (chart.data.labels.length >= MAX_DATA_POINTS) {
     chart.data.labels.shift();
-    chart.data.datasets[0].data.shift();
-    chart.data.datasets[1].data.shift();
+    chart.data.datasets.forEach((d) => d.data.shift());
   }
   chart.data.labels.push(label);
   chart.data.datasets[0].data.push(temp);
@@ -86,120 +113,179 @@ function addDataToChart(label, temp, vib) {
   chart.update();
 }
 
+function clearChart() {
+  chart.data.labels = [];
+  chart.data.datasets.forEach((d) => (d.data = []));
+  chart.update();
+}
+
+const formatTime = (value) => new Date(value).toLocaleTimeString("ru-RU");
+
 // ==========================================
-// 3. ЗАГРУЗКА НАЧАЛЬНЫХ ДАННЫХ (Станки и Пороги)
+// ОТОБРАЖЕНИЕ ТЕКУЩИХ ЗНАЧЕНИЙ
 // ==========================================
-async function loadInitialData() {
+function showLimits() {
+  el.tempLimit.textContent = limits.temp;
+  el.vibLimit.textContent = limits.vib.toFixed(3);
+}
+
+function renderReading(temp, vib) {
+  el.temp.textContent = temp.toFixed(2);
+  el.vib.textContent = vib.toFixed(3);
+
+  const tempDanger = temp > limits.temp;
+  const vibDanger = vib > limits.vib;
+  el.tempCard.classList.toggle("danger", tempDanger);
+  el.vibCard.classList.toggle("danger", vibDanger);
+  model.update(temp, vib, tempDanger || vibDanger);
+}
+
+// ==========================================
+// ЖУРНАЛ АВАРИЙ
+// ==========================================
+async function loadAlerts() {
+  if (!currentMachine) return;
   try {
-    // 1. Получаем пороги аварий с сервера
-    const configRes = await fetch(`${API_URL}/api/config`);
-    const config = await configRes.json();
-    TEMP_LIMIT = config.limits.temp;
-    VIB_LIMIT = config.limits.vib;
-    document.getElementById("temp-limit").textContent = TEMP_LIMIT;
-    document.getElementById("vib-limit").textContent = VIB_LIMIT.toFixed(3);
+    const rows = await api(
+      `/api/alerts?machine_id=${encodeURIComponent(currentMachine)}&limit=10`,
+    );
+    el.alerts.replaceChildren();
 
-    // 2. Получаем список станков
-    const machinesRes = await fetch(`${API_URL}/api/machines`);
-    const machines = await machinesRes.json();
-    const select = document.getElementById("machine-select");
-
-    machines.forEach((m) => {
-      const opt = document.createElement("option");
-      opt.value = m;
-      opt.textContent = m;
-      select.appendChild(opt);
-    });
-
-    if (machines.length > 0) {
-      document.getElementById("machine-id").textContent = machines[0];
-      select.value = machines[0];
+    if (rows.length === 0) {
+      const li = document.createElement("li");
+      li.className = "empty";
+      li.textContent = "Аварий нет";
+      el.alerts.append(li);
+      return;
     }
 
-    // 3. Загружаем историю для первого станка
-    loadHistory();
+    for (const row of rows) {
+      const li = document.createElement("li");
+      const type = document.createElement("span");
+      type.className = "alert-type";
+      type.textContent = ALERT_NAMES[row.type] || row.type;
+
+      const detail = document.createElement("span");
+      detail.textContent = `${Number(row.value).toFixed(3)} > ${Number(row.threshold)}`;
+
+      const time = document.createElement("span");
+      time.className = "alert-time";
+      time.textContent = new Date(row.created_at).toLocaleString("ru-RU");
+
+      li.append(type, detail, time);
+      el.alerts.append(li);
+    }
   } catch (error) {
-    console.error("Ошибка загрузки начальных данных:", error);
+    console.error("Ошибка загрузки аварий:", error);
   }
 }
 
-async function loadHistory() {
-  const selectedMachine = document.getElementById("machine-select").value;
-  if (!selectedMachine) return;
+// ==========================================
+// ВЫБОР СТАНКА
+// ==========================================
+function addMachineOption(id) {
+  if ([...el.select.options].some((o) => o.value === id)) return;
+  const option = document.createElement("option");
+  option.value = id;
+  option.textContent = id;
+  el.select.append(option);
+}
+
+async function selectMachine(id) {
+  const token = ++selectToken;
+  loadingMachine = true;
+  currentMachine = id;
+  lastAlertKey = "";
+  el.select.value = id;
+  el.machineId.textContent = id;
+  clearChart();
 
   try {
-    // Очищаем график перед загрузкой новой истории
-    chart.data.labels = [];
-    chart.data.datasets[0].data = [];
-    chart.data.datasets[1].data = [];
-
-    const response = await fetch(
-      `${API_URL}/api/history?machine_id=${selectedMachine}`,
+    const history = await api(
+      `/api/history?machine_id=${encodeURIComponent(id)}&limit=${HISTORY_LIMIT}`,
     );
-    const data = await response.json();
+    if (token !== selectToken) return; // за это время выбрали другой станок
 
-    data.reverse().forEach((item) => {
+    // Данные приходят от новых к старым
+    history.reverse().forEach((item) => {
       addDataToChart(
-        new Date(item.created_at).toLocaleTimeString("ru-RU"),
+        formatTime(item.created_at),
         Number(item.temperature),
         Number(item.vibration),
       );
     });
+    const last = history[history.length - 1];
+    if (last) renderReading(Number(last.temperature), Number(last.vibration));
   } catch (error) {
     console.error("Ошибка загрузки истории:", error);
+  } finally {
+    if (token === selectToken) loadingMachine = false;
   }
+  if (token === selectToken) loadAlerts();
 }
 
-// Обработчик смены станка в выпадающем списке
-document.getElementById("machine-select").addEventListener("change", (e) => {
-  document.getElementById("machine-id").textContent = e.target.value;
-  loadHistory();
-});
+el.select.addEventListener("change", () => selectMachine(el.select.value));
 
 // ==========================================
-// 4. ПОДКЛЮЧЕНИЕ К WEBSOCKET
+// WEBSOCKET
 // ==========================================
 function connectWebSocket() {
   const ws = new WebSocket(WS_URL);
-  const statusText = document.getElementById("connection-status");
-  const tempCard = document.querySelector(".temp-card");
-  const vibCard = document.querySelector(".vib-card");
 
   ws.onopen = () => {
-    statusText.innerHTML =
+    el.status.innerHTML =
       '<span class="dot connected"></span> В сети (Real-time)';
   };
 
   ws.onmessage = (event) => {
     const data = JSON.parse(event.data);
+    addMachineOption(data.machineId);
+    if (!currentMachine) selectMachine(data.machineId); // первый станок выбирается сам
 
-    // Игнорируем данные от других станков, если выбран конкретный
-    const selectedMachine = document.getElementById("machine-select").value;
-    if (selectedMachine && data.machineId !== selectedMachine) return;
+    if (data.machineId !== currentMachine) return; // показываем только выбранный станок
+    if (loadingMachine) return; // пока грузится история, живые точки не добавляем
 
-    document.getElementById("current-temp").textContent = data.temp.toFixed(2);
-    document.getElementById("current-vib").textContent = data.vib.toFixed(3);
+    renderReading(data.temp, data.vib);
+    addDataToChart(
+      formatTime(data.created_at || Date.now()),
+      data.temp,
+      data.vib,
+    );
 
-    const tempDanger = data.temp > TEMP_LIMIT;
-    const vibDanger = data.vib > VIB_LIMIT;
-    tempCard.classList.toggle("danger", tempDanger);
-    vibCard.classList.toggle("danger", vibDanger);
-
-    // Обновляем 3D
-    model.update(data.temp, data.vib, tempDanger || vibDanger);
-
-    // Добавляем на график
-    addDataToChart(new Date().toLocaleTimeString("ru-RU"), data.temp, data.vib);
+    // Обновляем журнал, только когда набор активных аварий изменился
+    const alertKey = (data.alerts || []).join(",");
+    if (alertKey !== lastAlertKey) {
+      lastAlertKey = alertKey;
+      loadAlerts();
+    }
   };
 
   ws.onclose = () => {
-    statusText.innerHTML = '<span class="dot"></span> Нет связи';
-    setTimeout(connectWebSocket, 3000); // переподключение
+    el.status.innerHTML = '<span class="dot"></span> Нет связи';
+    setTimeout(connectWebSocket, 3000);
   };
 }
 
 // ==========================================
-// 5. СТАРТ
+// СТАРТ
 // ==========================================
-loadInitialData();
-connectWebSocket();
+async function init() {
+  try {
+    limits = (await api("/api/config")).limits;
+  } catch (error) {
+    console.warn("Пороги не получены, используются значения по умолчанию");
+  }
+  showLimits();
+
+  try {
+    const machines = await api("/api/machines");
+    machines.forEach(addMachineOption);
+    if (machines.length) await selectMachine(machines[0]);
+  } catch (error) {
+    console.error("Ошибка загрузки списка станков:", error);
+  }
+
+  connectWebSocket();
+}
+
+init();

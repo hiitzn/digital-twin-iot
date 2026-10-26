@@ -6,6 +6,14 @@
 //  - авария      -> сигнальная лампа на стойке
 // ==========================================
 function createMachineModel(container) {
+  // Запасной вариант, если WebGL недоступен (старый браузер, отключено аппаратное ускорение)
+  const probe = document.createElement("canvas");
+  if (!(probe.getContext("webgl") || probe.getContext("experimental-webgl"))) {
+    container.textContent =
+      "3D-модель недоступна: браузер не поддерживает WebGL";
+    return { update() {} };
+  }
+
   const TEMP_MIN = 20;
   const TEMP_MAX = 100;
   const VIB_SHAKE = 2; // множитель амплитуды дрожания
@@ -16,6 +24,7 @@ function createMachineModel(container) {
 
   const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.domElement.style.display = "block"; // убирает зазор под canvas
   container.appendChild(renderer.domElement);
 
   // Управление мышью: вращение, зум, перемещение

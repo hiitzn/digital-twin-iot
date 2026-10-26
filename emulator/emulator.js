@@ -2,7 +2,9 @@ const mqtt = require("mqtt");
 
 const MQTT_URL = process.env.MQTT_URL || "mqtt://localhost:1883";
 const INTERVAL_MS = 2000;
-const ANOMALY_CHANCE = 0.03; // вероятность начала перегрева за один тик
+// Вероятность начала перегрева за один тик (раз в 2 с). 0.003 = в среднем раз в ~11 минут на станок.
+// Для демонстрации можно ускорить: ANOMALY_CHANCE=0.02 npm start
+const ANOMALY_CHANCE = Number(process.env.ANOMALY_CHANCE) || 0.003;
 
 // Несколько станков: у каждого свой топик и своё состояние
 const machines = [
