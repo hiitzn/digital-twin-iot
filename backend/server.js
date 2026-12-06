@@ -6,6 +6,7 @@ const cors = require("cors");
 
 const config = require("./config");
 const pool = require("./db");
+const { parseTelemetry, toLimit, csvCell } = require("./utils");
 
 const app = express();
 app.use(cors());
@@ -24,22 +25,6 @@ function broadcast(payload) {
     wss.clients.forEach((client) => {
         if (client.readyState === WebSocket.OPEN) client.send(message);
     });
-}
-
-// ==========================================
-// Валидация входящей телеметрии
-// ==========================================
-function parseTelemetry(buffer) {
-    try {
-        const data = JSON.parse(buffer.toString());
-        const temp = Number(data.temp);
-        const vib = Number(data.vib);
-        if (typeof data.machineId !== "string" || !data.machineId) return null;
-        if (!Number.isFinite(temp) || !Number.isFinite(vib)) return null;
-        return { machineId: data.machineId, temp, vib };
-    } catch {
-        return null;
-    }
 }
 
 // ==========================================
@@ -142,8 +127,6 @@ mqttClient.on("message", async (topic, message) => {
 // REST API
 // (в Express 5 ошибки async-обработчиков попадают в error middleware сами)
 // ==========================================
-const toLimit = (value, fallback = 50) =>
-    Math.min(Math.max(parseInt(value, 10) || fallback, 1), 500);
 
 // Пороги для фронтенда
 app.get("/api/config", (req, res) => {
@@ -257,11 +240,6 @@ app.get("/api/telemetry/stats", async (req, res) => {
 // ==========================================
 const CSV_DELIMITER = ";"; // русский Excel по умолчанию ждёт ";"
 const CSV_LIMIT = 1000;
-
-const csvCell = (value) => {
-    const text = String(value);
-    return /[";\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-};
 
 app.get("/api/telemetry/export", async (req, res) => {
     const machineId = req.query.machine_id || req.query.machine;
