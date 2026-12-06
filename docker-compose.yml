@@ -1,0 +1,67 @@
+﻿services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+      POSTGRES_DB: ${DB_NAME:-digital_twin}
+    ports:
+      - "5434:5432" # 5433 снаружи, чтобы не конфликтовать с локальным PostgreSQL
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # выполняется один раз, при первом создании тома
+      - ./backend/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-digital_twin}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+
+  backend:
+    build: ./backend
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: 3000
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      DB_NAME: ${DB_NAME:-digital_twin}
+      MQTT_URL: mqtt://mosquitto:1883
+      # Пустое значение -> config.js возьмёт свой дефолт (единый источник правды)
+      TEMP_LIMIT: ${TEMP_LIMIT:-}
+      VIB_LIMIT: ${VIB_LIMIT:-}
+      RETENTION_DAYS: ${RETENTION_DAYS:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mosquitto:
+        condition: service_started
+    restart: unless-stopped
+
+  emulator:
+    build: ./emulator
+    environment:
+      MQTT_URL: mqtt://mosquitto:1883
+      ANOMALY_CHANCE: ${ANOMALY_CHANCE:-}
+    depends_on:
+      - mosquitto
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "8081:80"
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:
