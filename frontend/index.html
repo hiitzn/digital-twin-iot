@@ -1,72 +1,107 @@
 <!doctype html>
 <html lang="ru">
-  <head>
+<head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Digital Twin | Мониторинг станков</title>
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap"
-      rel="stylesheet"
-    />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap"
+          rel="stylesheet" />
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
     <link rel="stylesheet" href="style.css" />
-  </head>
-  <body>
+</head>
+<body>
     <header>
-      <h1>Платформа Цифровых Двойников</h1>
-      <div class="header-right">
-        <select id="machine-select" aria-label="Выбор станка"></select>
-        <div class="status" id="connection-status">
-          <span class="dot"></span> Подключение...
+        <h1>Платформа Цифровых Двойников</h1>
+        <div class="header-right">
+            <select id="machine-select" aria-label="Выбор станка"></select>
+            <select id="period-select" aria-label="Период статистики">
+                <option value="hour">За час</option>
+                <option value="day">За сутки</option>
+                <option value="week">За неделю</option>
+            </select>
+            <button id="export-btn" type="button">Экспорт CSV</button>
+            <div class="status" id="connection-status">
+                <span class="dot"></span> Подключение...
+            </div>
         </div>
-      </div>
     </header>
 
     <main>
-      <div class="metrics-container">
-        <div class="card temp-card">
-          <h2>Температура</h2>
-          <div class="value-container">
-            <span id="current-temp">--</span><span class="unit">°C</span>
-          </div>
-          <div class="machine-info">
-            Станок: <span id="machine-id">--</span> · порог: &gt;
-            <span id="temp-limit">--</span> °C
-          </div>
+        <div class="metrics-container">
+            <div class="card temp-card">
+                <h2>Температура</h2>
+                <div class="value-container">
+                    <span id="current-temp">--</span><span class="unit">°C</span>
+                </div>
+                <div class="machine-info">
+                    Станок: <span id="machine-id">--</span> · порог: &gt;
+                    <span id="temp-limit">--</span> °C
+                </div>
+            </div>
+
+            <div class="card vib-card">
+                <h2>Вибрация</h2>
+                <div class="value-container">
+                    <span id="current-vib">--</span>
+                </div>
+                <div class="machine-info">
+                    Порог аварии: &gt; <span id="vib-limit">--</span>
+                </div>
+            </div>
         </div>
 
-        <div class="card vib-card">
-          <h2>Вибрация</h2>
-          <div class="value-container">
-            <span id="current-vib">--</span>
-          </div>
-          <div class="machine-info">
-            Порог аварии: &gt; <span id="vib-limit">--</span>
-          </div>
+        <div class="stats-container">
+            <h2>Статистика (<span id="stats-period-label">за час</span>)</h2>
+            <table class="stats-table">
+                <thead>
+                    <tr>
+                        <th></th>
+                        <th>Среднее</th>
+                        <th>Мин</th>
+                        <th>Макс</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>Температура, °C</td>
+                        <td id="stat-temp-avg">--</td>
+                        <td id="stat-temp-min">--</td>
+                        <td id="stat-temp-max">--</td>
+                    </tr>
+                    <tr>
+                        <td>Вибрация</td>
+                        <td id="stat-vib-avg">--</td>
+                        <td id="stat-vib-min">--</td>
+                        <td id="stat-vib-max">--</td>
+                    </tr>
+                </tbody>
+            </table>
+            <div class="machine-info">
+                Измерений за период: <span id="stat-count">--</span>
+            </div>
         </div>
-      </div>
 
-      <div class="alerts-container">
-        <h2>Журнал аварий</h2>
-        <ul id="alerts-list">
-          <li class="empty">Аварий нет</li>
-        </ul>
-      </div>
+        <div class="alerts-container">
+            <h2>Журнал аварий</h2>
+            <ul id="alerts-list">
+                <li class="empty">Аварий нет</li>
+            </ul>
+        </div>
 
-      <div class="chart-container" style="margin-bottom: 20px">
-        <h2>Виртуальная 3D-модель станка (можно вращать мышью)</h2>
-        <div id="three-container" style="width: 100%; height: 300px"></div>
-      </div>
+        <div class="chart-container" style="margin-bottom: 20px">
+            <h2>Виртуальная 3D-модель станка (можно вращать мышью)</h2>
+            <div id="three-container" style="width: 100%; height: 300px"></div>
+        </div>
 
-      <div class="chart-container">
-        <h2>Телеметрия в реальном времени</h2>
-        <canvas id="telemetryChart"></canvas>
-      </div>
+        <div class="chart-container">
+            <h2>Телеметрия в реальном времени</h2>
+            <canvas id="telemetryChart"></canvas>
+        </div>
     </main>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
     <script src="model3d.js"></script>
     <script src="app.js"></script>
-  </body>
+</body>
 </html>
