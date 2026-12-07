@@ -8,7 +8,9 @@
     "dev": "node --watch server.js",
     "test": "node --test test/unit.test.js test/api.test.js",
     "test:unit": "node --test test/unit.test.js",
-    "test:api": "node --test test/api.test.js"
+    "test:api": "node --test test/api.test.js",
+    "coverage": "c8 --all --reporter=text --reporter=html --reporter=lcov npm test",
+    "coverage:check": "c8 --all --check-coverage --lines 100 --functions 100 --branches 100 --statements 100 --reporter=text-summary npm test"
   },
   "keywords": [],
   "author": "",
@@ -21,5 +23,8 @@
     "mqtt": "^5.16.1",
     "pg": "^8.23.1",
     "ws": "^8.22.0"
+  },
+  "devDependencies": {
+    "c8": "^12.0.0"
   }
 }
